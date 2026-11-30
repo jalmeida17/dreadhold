@@ -93,7 +93,10 @@ asset is the [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) font (SIL 
   who joins from the app or the browser. Nothing is saved; the waves grow to match two champions.
   - Each champion loots its own gold and shops for itself at dawn; the night falls once both are ready.
   - A fallen champion is **down, not dead**: hold `F` next to them for 3 seconds to raise them, or they rise
-    at dawn. The vigil ends when both are down.
+    at dawn. Each champion has **two lives per night**: with none left, a fall lasts until dawn. The vigil
+    ends when both are down.
+  - Duo is meant to be hard: foes have more health and hit harder, and bosses **share themselves** between
+    the two champions, switching their focus every few seconds and raining their spells on both.
   - Your ally is drawn as a full champion sprite, with a frame, a name tag and a minimap marker.
   - Press `Enter` to chat with your ally (the Duo Hall has a chat line too).
 - **Soundtrack and ambience**: the night music grows heavier every five nights, each boss has its own theme,

@@ -77,6 +77,7 @@ var ally_state: Label
 var ally_tag: Control
 var ally_tag_name: Label
 var ally_tag_fill: ColorRect
+var lives_label: Label
 ## Duo chat (opens with Enter).
 var chat: Control
 
@@ -311,6 +312,13 @@ func _build_ally_frame() -> void:
 	v.add_child(ally_bar)
 	ally_state = UiTheme.label("", 14, UiTheme.CREAM)
 	v.add_child(ally_state)
+	lives_label = UiTheme.label("", 15, UiTheme.CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
+	lives_label.position = Vector2(W - 8 - 290, 158)
+	lives_label.size = Vector2(290, 20)
+	lives_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	lives_label.add_theme_constant_override("shadow_offset_x", 1)
+	lives_label.add_theme_constant_override("shadow_offset_y", 1)
+	root.add_child(lives_label)
 	chat = ChatBox.new()
 	chat.position = Vector2(16, 140)
 	root.add_child(chat)
@@ -348,7 +356,11 @@ func _update_ally() -> void:
 	ally_bar.value = r * 100.0
 	ally_tag_fill.size.x = 64.0 * r
 	ally_tag_fill.color = Color(0.35, 0.85, 0.3) if r > 0.3 else Color(0.9, 0.25, 0.2)
-	if ally.downed:
+	lives_label.text = "Lives tonight:  you %d  -  %s %d" % [player.lives, str(ally.display_name), int(ally.lives)]
+	if ally.downed and ally.out:
+		ally_state.text = "FALLEN UNTIL DAWN"
+		ally_state.add_theme_color_override("font_color", UiTheme.RED)
+	elif ally.downed:
 		ally_state.text = "DOWN - hold [%s] near them" % Game.key_label(KEY_F)
 		ally_state.add_theme_color_override("font_color", UiTheme.RED)
 	else:

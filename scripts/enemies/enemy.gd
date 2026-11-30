@@ -48,6 +48,8 @@ var elite := false
 ## Monster-forge traits (swift, vampiric, volatile, splitting, regenerating, phasing...).
 var traits: Array = []
 var _phase_cd := 5.0
+## Duo bosses switch their focus from one champion to the other.
+var _focus_t := 7.0
 var _banished := false
 var phase := 1
 var _base_tint := Color(1, 1, 1)
@@ -217,7 +219,15 @@ func _physics_process(delta: float) -> void:
 		return
 	_process_traits(delta)
 	_retarget_t -= delta
-	if _retarget_t <= 0.0 or not is_instance_valid(player):
+	if is_boss and director.duo and director.targets().size() > 1:
+		_focus_t -= delta
+		if _focus_t <= 0.0 or not is_instance_valid(player) or not player.alive:
+			_focus_t = randf_range(6.0, 9.0)
+			var nt: Node = director.other_target(player if is_instance_valid(player) else null)
+			if nt != player:
+				player = nt
+				_fx("focus", Vector3.ZERO, director.peer_of(nt))
+	elif _retarget_t <= 0.0 or not is_instance_valid(player):
 		_retarget_t = 0.4
 		player = director.pick_target(global_position, player if is_instance_valid(player) else null)
 	var to_player: Vector3 = player.global_position - global_position
@@ -522,17 +532,24 @@ func _boss_cast(mode: String, origin: Vector3, chest: Vector3) -> void:
 		"summon":
 			director.summon_minions(global_position, 2 + phase, d.get("summon", ["skeleton", "ghoul"]))
 		"volley":
+			# in duo the volley is split between both champions
+			var vts := _cast_targets()
 			var n := 3 + phase * 2
-			for i in n:
-				var dir := (chest - origin).normalized().rotated(Vector3.UP, lerpf(-0.45, 0.45, float(i) / float(n - 1)))
-				director.enemy_shot(self, proj, origin, dir * 15.0, damage * 0.55, 0.5, player)
+			if vts.size() > 1:
+				n = maxi(3, n - 1)
+			for t in vts:
+				var aim: Vector3 = t.global_position + Vector3(0, 1.1, 0) if t != player else chest
+				for i in n:
+					var dir := (aim - origin).normalized().rotated(Vector3.UP, lerpf(-0.45, 0.45, float(i) / float(n - 1)))
+					director.enemy_shot(self, proj, origin, dir * 15.0, damage * 0.55, 0.5, t)
 			_fx("volley", origin)
 		"rain", "meteor":
-			# telegraphed strikes on and around the player
-			var count := 3 + phase
-			for i in count:
-				var off := Vector3.ZERO if i == 0 else Vector3(randf_range(-4.5, 4.5), 0, randf_range(-4.5, 4.5))
-				director.enemy_hazard(self, "strike", player.global_position + off, style, damage * 0.8, {"delay": 1.0 + i * 0.18, "radius": 2.3})
+			# telegraphed strikes on and around every champion
+			for t in _cast_targets():
+				var count := 3 + phase
+				for i in count:
+					var off := Vector3.ZERO if i == 0 else Vector3(randf_range(-4.5, 4.5), 0, randf_range(-4.5, 4.5))
+					director.enemy_hazard(self, "strike", t.global_position + off, style, damage * 0.8, {"delay": 1.0 + i * 0.18, "radius": 2.3})
 			_fx("cast_sfx")
 		"nova":
 			director.enemy_hazard(self, "nova", global_position, style, damage * 0.7, {"max_radius": 18.0, "speed": 11.0 + phase * 2.0})
@@ -606,10 +623,18 @@ func _fx_local(kind: String, v: Vector3, n: int) -> void:
 			_net_pos = v
 			Fx.spawn(get_parent(), "portal", global_position + Vector3(0, 2.0, 0), 3.5, 12.0)
 			Sfx.play_at("blink", global_position, 2.0)
+		"focus":
+			Sfx.play_at(str(d.alert), global_position, 0.0, 0.1, 2.0)
+			director.boss_focus(self, n)
 		"frost_nova":
 			Fx.ring(get_parent(), global_position, 9.0, Color(0.6, 0.9, 1.0, 1.0), 0.5)
 			Fx.flash(get_parent(), global_position + Vector3(0, 1.5, 0), Color(0.5, 0.85, 1.0), 5.0, 12.0, 0.5)
 			Sfx.play_at("frost_nova", global_position, 3.0)
+
+
+func _cast_targets() -> Array:
+	var ts: Array = director.targets() if director.duo else []
+	return ts if not ts.is_empty() else [player]
 
 
 func net_fx(kind: String, v: Vector3, n: int) -> void:

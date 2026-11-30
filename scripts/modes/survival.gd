@@ -37,8 +37,10 @@ const REVIVE_RANGE := 2.4
 ## Duo tuning: more foes, tougher bosses, a little less gold per coin (each champion loots).
 const DUO_WAVE := 1.6
 const DUO_ALIVE := 1.5
-const DUO_HP := 1.15
-const DUO_BOSS_HP := 1.7
+const DUO_HP := 1.6
+const DUO_DMG := 1.35
+const DUO_BOSS_HP := 2.3
+const DUO_BOSS_DMG := 1.25
 const DUO_LOOT := 0.75
 
 var world: SubViewport
@@ -348,6 +350,8 @@ func foes_left() -> int:
 func _begin_prep(duration: float) -> void:
 	phase = Phase.PREP
 	phase_t = 0.0
+	if duo:
+		player.new_night_lives()
 	_prep_len = duration
 	if host and duo:
 		Game.net.send("prep", [wave, duration])
@@ -534,6 +538,8 @@ func spawn_enemy(type_id: String, pos: Vector3, hp_mult: float = 1.0, dmg_mult: 
 		e.max_hp *= mult
 		e.hp = e.max_hp
 	e.damage *= dmg_mult
+	if _duo_live():
+		e.damage *= DUO_BOSS_DMG if e.is_boss else DUO_DMG
 	if elite and not e.is_boss:
 		e.make_elite()
 	alive_count += 1
@@ -615,6 +621,25 @@ func _boss_fall_view(e: Node) -> void:
 	player.heal(player.max_hp)
 	# a breath of silence after the kill; dawn brings its own tune
 	Sfx.stop_music(2.5)
+
+
+func other_target(current: Node) -> Node:
+	## Duo bosses split their attention: the other champion standing, if any.
+	for t in targets():
+		if t != current:
+			return t
+	return current if is_instance_valid(current) else player
+
+
+func peer_of(t: Node) -> int:
+	return _peer_of(t)
+
+
+func boss_focus(e: Node, peer: int) -> void:
+	var who := "YOU" if peer == Game.net.my_id() else partner_name
+	pickup_message("%s turns on %s!" % [str(e.d.name), who])
+	if Game.test.has("log"):
+		print("[boss] %s turns on %s" % [str(e.d.name), who])
 
 
 func boss_hp_changed(_e: Node) -> void:
@@ -740,7 +765,8 @@ func _begin_dawn(from_save: Dictionary = {}) -> void:
 	if host and duo:
 		Game.net.send("dawn", [wave])
 	if player.downed:
-		player.revive(0.5)
+		player.revive(0.5, true)
+	player.new_night_lives()
 	Sfx.music("music_dawn", 2.0)
 	if from_save.is_empty():
 		var bounty := 25 + wave * 10
@@ -1056,9 +1082,14 @@ func net_lost(reason: String) -> void:
 
 func _on_downed_changed(is_down: bool) -> void:
 	if Game.test.has("log"):
-		print("[duo] %s %s at night %d" % ["host" if host else "ally", "is DOWN" if is_down else "is back up", wave])
+		print("[duo] %s %s at night %d (lives %d%s)" % ["host" if host else "ally", "is DOWN" if is_down else "is back up", wave, player.lives, ", out until dawn" if player.out else ""])
 	if is_down:
-		hud.show_banner("YOU HAVE FALLEN", "%s can raise you - or hold on until dawn" % partner_name if _duo_live() else "No one is left to raise you", UiTheme.RED)
+		var sub := "No one is left to raise you"
+		if player.out:
+			sub = "No life left tonight: you rise again at dawn"
+		elif _duo_live():
+			sub = "%s can raise you  -  %d %s left tonight" % [partner_name, player.lives, "life" if player.lives == 1 else "lives"]
+		hud.show_banner("YOU HAVE FALLEN", sub, UiTheme.RED)
 		if host:
 			_check_all_fallen()
 	else:
@@ -1078,14 +1109,16 @@ func _check_all_fallen() -> void:
 
 func _process_revive(delta: float) -> void:
 	if player.downed:
-		if _being_revived:
+		if player.out:
+			_prompt("revive", "Fallen for the night  -  you rise again at dawn")
+		elif _being_revived:
 			_prompt("revive", "%s is raising you..." % partner_name)
 		elif _duo_live():
 			_prompt("revive", "Waiting for %s - or for the dawn" % partner_name)
 		else:
 			_prompt("revive", "")
 		return
-	var ok: bool = _duo_live() and player.alive and partner.downed and phase != Phase.OVER \
+	var ok: bool = _duo_live() and player.alive and partner.downed and not partner.out and phase != Phase.OVER \
 		and player.global_position.distance_to(partner.global_position) < REVIVE_RANGE
 	if not ok:
 		if _revive_t > 0.0:

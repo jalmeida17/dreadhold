@@ -56,6 +56,10 @@ var alive := true
 ## Duo vigil: falling puts the champion down instead of ending the run.
 var duo := false
 var downed := false
+## Duo: falls this champion can still be raised from tonight; at 0 the next fall lasts until dawn.
+const LIVES_PER_NIGHT := 2
+var lives := LIVES_PER_NIGHT
+var out := false
 
 var yaw := 0.0
 var pitch := 0.0
@@ -408,6 +412,11 @@ func _die() -> void:
 func _go_down() -> void:
 	alive = false
 	downed = true
+	# each fall costs a life; with none left, no ally can raise you before the dawn
+	if lives > 0:
+		lives -= 1
+	else:
+		out = true
 	dash_time = 0.0
 	potion_heal_left = 0.0
 	Sfx.play("player_death")
@@ -415,10 +424,16 @@ func _go_down() -> void:
 	downed_changed.emit(true)
 
 
-func revive(ratio: float = 0.5) -> void:
+func new_night_lives() -> void:
+	lives = LIVES_PER_NIGHT
+	out = false
+
+
+func revive(ratio: float = 0.5, dawn: bool = false) -> void:
 	## Back on your feet (an ally's help, or the dawn).
-	if not downed:
+	if not downed or (out and not dawn):
 		return
+	out = false
 	downed = false
 	alive = true
 	hp = maxf(max_hp * ratio, 1.0)

@@ -24,6 +24,9 @@ var class_id := "warrior"
 var display_name := "Ally"
 var alive := true
 var downed := false
+## Lives left tonight, and whether this fall lasts until dawn (no raising possible).
+var lives := 2
+var out := false
 var hp := 100.0
 var max_hp := 100.0
 var has_torch := false
@@ -130,7 +133,10 @@ static func encode(p: Node) -> PackedByteArray:
 		flags |= 2
 	if p.has_torch:
 		flags |= 4
+	if p.out:
+		flags |= 8
 	b.encode_u8(36, flags)
+	b.encode_u8(39, p.lives)
 	b.encode_u8(37, p.kit.net_pose())
 	b.encode_u8(38, p.weapon_tier)
 	b.encode_u32(40, p.kills)
@@ -151,6 +157,8 @@ func apply_state(b: PackedByteArray) -> void:
 	alive = flags & 1 != 0
 	downed = flags & 2 != 0
 	has_torch = flags & 4 != 0
+	out = flags & 8 != 0
+	lives = b.decode_u8(39)
 	_pose = b.decode_u8(37)
 	weapon_tier = b.decode_u8(38)
 	_target = pos
